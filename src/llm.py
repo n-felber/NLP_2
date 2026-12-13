@@ -59,15 +59,26 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--prompt", type=Path, required=True)
     parser.add_argument("--effort", choices=["off", "xhigh"], default="off")
+    parser.add_argument("--split", choices=["validation", "test"], default="validation")
     args = parser.parse_args()
 
     template = args.prompt.read_text(encoding="utf-8")
     examples = few_shot_examples() if "{examples}" in template else ""
-    validation = load_from_disk(str(ROOT / "data/art/validation"))
+    selection = None
+    if args.split == "test":
+        from src.final_eval import SELECTION
+        selection = json.loads(SELECTION.read_text())["llm"]
+        if (args.prompt.name, template, args.effort) != (
+            selection["prompt"], selection["prompt_template"], selection["effort"]
+        ):
+            raise ValueError("Test prompt or effort differs from frozen selection")
     models = request("/v1/models")["data"]
     if len(models) != 1:
         raise RuntimeError("Expected exactly one model on the Strata server")
     served_model = models[0]["id"]
+    if selection and served_model != selection["served_model"]:
+        raise ValueError("Served model differs from frozen selection")
+    data = load_from_disk(str(ROOT / "data/art" / args.split))
     props = request("/props")
     config = {
         "model": MODEL, "served_model": served_model, "engine": "Strata",
@@ -75,16 +86,25 @@ def main():
         "quantization": "Compact", "temperature": 0, "effort": args.effort,
         "max_tokens": MAX_TOKENS, "prompt": args.prompt.name,
         "prompt_template": template, "few_shot_examples": examples,
-        "split": "validation", "n_examples": len(validation),
+        "split": args.split, "n_examples": len(data),
     }
-    directory = ROOT / "outputs/llm"
+    if selection:
+        config.update(validation_run_id=selection["run_id"],
+                      validation_accuracy=selection["validation_accuracy"])
+    directory = ROOT / ("outputs/final_test" if selection else "outputs/llm")
+    if selection and (directory / "llm.metrics.json").exists():
+        raise FileExistsError("LLM test evaluation already completed")
     directory.mkdir(parents=True, exist_ok=True)
     correct = invalid = prompt_tokens = completion_tokens = 0
     usage_available = True
-    with wandb.init(project="nlp-2", name=f"llm-{args.prompt.stem}-{args.effort}", config=config) as run:
+    labels, predictions = [], []
+    name = f"llm-{args.prompt.stem}-{args.effort}"
+    if selection:
+        name = "test-" + name
+    with wandb.init(project="nlp-2", name=name, config=config) as run:
         start = perf_counter()
-        path = directory / f"{run.id}.jsonl"
-        with path.open("w", encoding="utf-8") as file, tqdm(validation) as progress:
+        path = directory / ("llm.jsonl" if selection else f"{run.id}.jsonl")
+        with path.open("x" if selection else "w", encoding="utf-8") as file, tqdm(data) as progress:
             for i, row in enumerate(progress, 1):
                 prompt = template.format(examples=examples, **row)
                 response = request("/v1/chat/completions", {
@@ -96,6 +116,8 @@ def main():
                 choice = response["choices"][0]
                 text = choice["message"].get("content") or ""
                 prediction = parse_answer(text)
+                labels.append(row["label"])
+                predictions.append(prediction)
                 correct += prediction == row["label"]
                 invalid += prediction is None
                 usage = response.get("usage") or {}
@@ -110,13 +132,18 @@ def main():
                                        "usage": usage}, ensure_ascii=False) + "\n")
                 file.flush()
                 progress.set_postfix(acc=f"{correct/i:.4f}", invalid=invalid)
-        metrics = {"val/accuracy": correct / len(validation),
-                   "val/invalid_rate": invalid / len(validation),
+        prefix = "test" if selection else "val"
+        metrics = {f"{prefix}/accuracy": correct / len(data),
+                   f"{prefix}/invalid_rate": invalid / len(data),
                    "inference_seconds": perf_counter() - start}
         if usage_available:
             metrics.update(prompt_tokens=prompt_tokens, completion_tokens=completion_tokens)
-        run.log(metrics)
-        print(metrics)
+        if selection:
+            from src.metrics import test_metrics
+            test_metrics(run, path, labels, predictions, metrics)
+        else:
+            run.log(metrics)
+            print(metrics)
         print(f"Predictions: {path}")
 
 

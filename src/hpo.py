@@ -21,8 +21,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pretrained", action="store_true")
     parser.add_argument("--trials", type=int, default=5)
-    parser.add_argument("--full", action="store_true", help="Retrain the top three subset configurations")
+    parser.add_argument("--full", action="store_true", help="Retrain the top subset configurations")
+    parser.add_argument("--top-k", type=int, default=3, help="Number of distinct full-data configurations")
     args = parser.parse_args()
+    if args.top_k < 1:
+        parser.error("--top-k must be positive")
 
     name = "pretrained" if args.pretrained else "random"
     stage = "full" if args.full else "subset30"
@@ -57,10 +60,10 @@ def main():
         for trial in ranked:
             if trial.params not in configs:
                 configs.append(trial.params)
-            if len(configs) == 3:
+            if len(configs) == args.top_k:
                 break
-        if len(configs) < 3:
-            raise ValueError("Need at least three distinct completed subset configurations")
+        if len(configs) < args.top_k:
+            raise ValueError(f"Need {args.top_k} distinct completed subset configurations")
         for params in configs:
             study.enqueue_trial(params, skip_if_exists=True)
         n_trials = len(study.get_trials(states=(TrialState.WAITING,)))
