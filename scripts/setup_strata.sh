@@ -23,8 +23,8 @@ fi
     --access local --port 8080 --no-api-key --yes --no-tui
 
 # Verify the exact Compact v3 weights (not the older Compact pack).
-model=$(find "$STRATA_DATA_DIR" -type f -iname '*compact*v3*.strata' -print -quit)
-if [[ -z "$model" ]]; then
+model="$STRATA_DATA_DIR/models/qwen4-35b-a3b/Qwen4-35B-A3B-Compact.strata"
+if [[ ! -f "$model" ]]; then
     echo 'Compact v3 file not found; do not start evaluation.' >&2
     exit 1
 fi
