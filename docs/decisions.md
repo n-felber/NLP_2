@@ -63,3 +63,10 @@
 - **Available options:** Fixed training duration or early stopping based on validation loss or accuracy.
 - **My choice:** Maximum 30 epochs, early stopping with patience 7 based on validation accuracy, and checkpointing only the model with the highest validation accuracy. Evaluate once per epoch and use a fixed random seed of 42.
 - **Reasoning / implications:** I want to give both models sufficient time to learn while avoiding unnecessary training and overfitting. I select checkpoints based on validation accuracy because accuracy is my primary evaluation metric.
+
+## Hyperparameter Optimization
+
+- **Available options:** Manual search, grid search, random search, Bayesian optimization, and multi-fidelity optimization.
+- **My choice:** Two-stage optimization using Optuna's multivariate TPE sampler, three startup trials, and persistent SQLite storage. I use a fixed, stratified 30% subset of the training data with seed 42 for initial optimization. I subsequently retrain the three best distinct configurations per architecture on the full training dataset.
+- **Search space:** Learning rate {1e-6, 1e-5, 1e-4, 1e-3}, weight decay {0, 0.001, 0.01, 0.1}, hidden dropout 0–0.3, classifier dropout 0–0.5, warmup ratio {0, 0.05, 0.1, 0.2}.
+- **Reasoning / implications:** I want to explore more hyperparameter configurations within my computational budget. Since optimal hyperparameters may depend on training dataset size and the number of optimizer updates, I verify the most promising configurations through full-data training. I use identical search spaces but separate studies for both architectures. Model selection is based exclusively on validation accuracy.

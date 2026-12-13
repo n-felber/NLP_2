@@ -1,4 +1,6 @@
 import argparse
+import math
+from random import Random
 from time import perf_counter
 
 import torch
@@ -32,6 +34,10 @@ def run_epoch(model, loader, optimizer=None, scheduler=None):
             with torch.autocast(device_type="cuda", dtype=torch.bfloat16):
                 output = model(**batch)
 
+            loss_value = output.loss.item()
+            if not math.isfinite(loss_value):
+                raise FloatingPointError("Non-finite loss")
+
             if training:
                 output.loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -39,7 +45,7 @@ def run_epoch(model, loader, optimizer=None, scheduler=None):
                 scheduler.step()
 
             labels = batch["labels"]
-            total_loss += output.loss.item() * labels.size(0)
+            total_loss += loss_value * labels.size(0)
             correct += (output.logits.argmax(dim=-1) == labels).sum().item()
             count += labels.size(0)
             progress.set_postfix(loss=f"{total_loss / count:.4f}",
@@ -48,34 +54,46 @@ def run_epoch(model, loader, optimizer=None, scheduler=None):
     return total_loss / count, correct / count
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--pretrained", action="store_true")
-    parser.add_argument("--lr", type=float)
-    args = parser.parse_args()
-    lr = args.lr if args.lr is not None else (2e-5 if args.pretrained else 1e-4)
+def training_subset(dataset):
+    labels = dataset["labels"]
+    groups = [[i for i, label in enumerate(labels) if label == c] for c in (0, 1)]
+    size = int(0.3 * len(dataset))
+    first_size = round(size * len(groups[0]) / len(dataset))
+    rng = Random(42)
+    indices = rng.sample(groups[0], first_size) + rng.sample(groups[1], size - first_size)
+    rng.shuffle(indices)
+    return dataset.select(indices)
+
+
+def train_model(pretrained, lr=None, weight_decay=0.01, hidden_dropout=0.1,
+                classifier_dropout=0.1, warmup_ratio=0.1, subset=False, run_name=None):
+    lr = lr if lr is not None else (2e-5 if pretrained else 1e-4)
 
     set_seed(42)
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
     collator = DataCollatorWithPadding(tokenizer)
-    train = DataLoader(load_data(tokenizer, "train"), batch_size=256,
-                       shuffle=True, collate_fn=collator)
+    train_data = load_data(tokenizer, "train")
+    if subset:
+        train_data = training_subset(train_data)
+    train = DataLoader(train_data, batch_size=256, shuffle=True, collate_fn=collator)
     val = DataLoader(load_data(tokenizer, "validation"), batch_size=256,
                      collate_fn=collator)
-    model = build_model(args.pretrained).to("cuda")
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.01)
+    model = build_model(pretrained, hidden_dropout, classifier_dropout).to("cuda")
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     total_steps = 30 * len(train)
     scheduler = get_linear_schedule_with_warmup(
-        optimizer, num_warmup_steps=int(0.1 * total_steps),
+        optimizer, num_warmup_steps=int(warmup_ratio * total_steps),
         num_training_steps=total_steps,
     )
 
-    name = "pretrained" if args.pretrained else "random"
-    with wandb.init(project="nlp-2", name=f"{name}-lr{lr:g}", config={
-        "model": MODEL_NAME, "pretrained": args.pretrained, "learning_rate": lr,
+    name = "pretrained" if pretrained else "random"
+    with wandb.init(project="nlp-2", name=run_name or f"{name}-lr{lr:g}", config={
+        "model": MODEL_NAME, "pretrained": pretrained, "learning_rate": lr,
         "batch_size": 256, "epochs": 30, "patience": 7, "seed": 42,
-        "optimizer": "AdamW", "weight_decay": 0.01, "precision": "bf16",
-        "scheduler": "linear", "warmup_ratio": 0.1, "max_grad_norm": 1.0,
+        "optimizer": "AdamW", "weight_decay": weight_decay, "precision": "bf16",
+        "hidden_dropout": hidden_dropout, "classifier_dropout": classifier_dropout,
+        "train_fraction": 0.3 if subset else 1.0, "train_examples": len(train_data),
+        "scheduler": "linear", "warmup_ratio": warmup_ratio, "max_grad_norm": 1.0,
     }) as run:
         checkpoint = ROOT / "checkpoints" / f"{run.id}.pt"
         checkpoint.parent.mkdir(exist_ok=True)
@@ -111,6 +129,16 @@ def main():
         print(f"Total training time: {(perf_counter() - training_start) / 60:.2f} min",
               flush=True)
         print(f"Best validation accuracy: {best_accuracy:.4f}; checkpoint: {checkpoint}")
+
+    return best_accuracy, str(checkpoint)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--pretrained", action="store_true")
+    parser.add_argument("--lr", type=float)
+    args = parser.parse_args()
+    train_model(args.pretrained, lr=args.lr)
 
 
 if __name__ == "__main__":

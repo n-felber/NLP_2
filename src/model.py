@@ -9,8 +9,11 @@ from transformers import (
 from src.data import MODEL_NAME, load_data
 
 
-def build_model(pretrained):
-    config = AutoConfig.from_pretrained(MODEL_NAME, num_labels=2)
+def build_model(pretrained, hidden_dropout=0.1, classifier_dropout=0.1):
+    config = AutoConfig.from_pretrained(
+        MODEL_NAME, num_labels=2, hidden_dropout_prob=hidden_dropout,
+        classifier_dropout=classifier_dropout,
+    )
     if pretrained:
         return AutoModelForSequenceClassification.from_pretrained(
             MODEL_NAME, config=config
