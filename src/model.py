@@ -20,7 +20,7 @@ def build_model(pretrained):
 
 if __name__ == "__main__":
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    train = load_data(tokenizer)["train"]
+    train = load_data(tokenizer, "train")
     batch = DataCollatorWithPadding(tokenizer)([train[0], train[1]])
 
     for pretrained in (False, True):

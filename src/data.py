@@ -7,10 +7,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MODEL_NAME = "FacebookAI/roberta-base"
 
 
-def load_data(tokenizer):
-    dataset = load_from_disk(str(ROOT / "data/art"))
+def load_data(tokenizer, split):
+    dataset = load_from_disk(str(ROOT / "data/art" / split))
 
-    assert set(dataset["train"].unique("label")) == {1, 2}
+    assert set(dataset.unique("label")) == {1, 2}
 
     def preprocess(row):
         text = (
@@ -30,16 +30,14 @@ def load_data(tokenizer):
 
     return dataset.map(
         preprocess,
-        remove_columns=dataset["train"].column_names,
+        remove_columns=dataset.column_names,
     )
 
 
 if __name__ == "__main__":
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    dataset = load_data(tokenizer)
+    train = load_data(tokenizer, "train")
     collator = DataCollatorWithPadding(tokenizer)
-
-    train = dataset["train"]
 
     print(tokenizer.decode(train[0]["input_ids"]))
     print("Maximum training length:",
