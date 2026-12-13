@@ -70,3 +70,13 @@
 - **My choice:** Two-stage optimization using Optuna's multivariate TPE sampler, three startup trials, and persistent SQLite storage. I use a fixed, stratified 30% subset of the training data with seed 42 for initial optimization. I subsequently retrain the three best distinct configurations per architecture on the full training dataset.
 - **Search space:** Learning rate {1e-6, 1e-5, 1e-4, 1e-3}, weight decay {0, 0.001, 0.01, 0.1}, hidden dropout 0–0.3, classifier dropout 0–0.5, warmup ratio {0, 0.05, 0.1, 0.2}.
 - **Reasoning / implications:** I want to explore more hyperparameter configurations within my computational budget. Since optimal hyperparameters may depend on training dataset size and the number of optimizer updates, I verify the most promising configurations through full-data training. I use identical search spaces but separate studies for both architectures. Model selection is based exclusively on validation accuracy.
+
+## LLM Selection and Inference
+
+- **My choice:** Qwen4-35B-A3B using Strata's Compact quantization on HSLU GPUHub, with quick hardware tuning.
+- **Reasoning / implications:** I chose a recent mixture-of-experts model with 35 billion main model parameters and approximately 3 billion active parameters per token. Strata provides hardware-specific inference optimization, while Compact reduces memory requirements.
+
+## LLM Experiment Design
+
+- **My choice:** Optimize prompt design and thinking effort while keeping temperature fixed at 0. Store prompts in individual text files and track experiments in W&B.
+- **Reasoning / implications:** I want to investigate the impact of prompt engineering and inference-time reasoning on model performance. Keeping temperature fixed reduces variability and improves reproducibility. Separate prompt files make experiments easier to reproduce and compare.

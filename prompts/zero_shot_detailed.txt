@@ -1,0 +1,8 @@
+Choose the hypothesis that best explains what happened between the first and second observations. Consider whether it is consistent with both observations, the order of events, and everyday commonsense. Choose the more plausible explanation even if neither is perfect.
+
+Observation 1: {observation_1}
+Observation 2: {observation_2}
+Hypothesis 1: {hypothesis_1}
+Hypothesis 2: {hypothesis_2}
+
+Answer with 1 or 2 only.

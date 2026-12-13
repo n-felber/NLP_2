@@ -1,0 +1,6 @@
+Choose the hypothesis that best explains what happened between the observations. Briefly compare both hypotheses for consistency, temporal order and commonsense plausibility. Explain your choice, then give your final answer on a separate line as Answer: 1 or Answer: 2.
+
+Observation 1: {observation_1}
+Observation 2: {observation_2}
+Hypothesis 1: {hypothesis_1}
+Hypothesis 2: {hypothesis_2}

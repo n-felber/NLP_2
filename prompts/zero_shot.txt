@@ -1,0 +1,6 @@
+O1: {observation_1}
+O2: {observation_2}
+H1: {hypothesis_1}
+H2: {hypothesis_2}
+
+Which hypothesis is more plausible? 1 or 2?
