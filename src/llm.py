@@ -17,17 +17,22 @@ MAX_TOKENS = 4096
 
 
 def parse_answer(text):
-    # Only read the final answer, never numbers inside the explanation.
-    lines = text.strip().splitlines()
+    # Accept explicit answers before or after an explanation.
+    lines = [line.strip().replace("**", "").replace("`", "")
+             for line in text.splitlines() if line.strip()]
     if not lines:
         return None
-    last = lines[-1].strip().replace("**", "").replace("`", "")
-    match = re.fullmatch(
-        r"(?:final\s+)?(?:answer\s*[:=]?\s*)?"
-        r"(?:hypothesis\s*|h\s*)?[\"']?([12])[\"']?[.!]?",
-        last, re.IGNORECASE,
-    )
-    return int(match.group(1)) if match else None
+    answers = set()
+    for line in (lines[0], lines[-1]):
+        match = re.fullmatch(
+            r"(?:final\s+)?(?:(?:the\s+)?answer\s*(?:is\s+|[:=]\s*)?)?"
+            r"(?:hypothesis\s*|h\s*)?[\"']?([12])[\"']?"
+            r"(?:\s+is\s+(?:more plausible|the (?:more plausible hypothesis|clear choice)))?[.!]?",
+            line, re.IGNORECASE,
+        )
+        if match:
+            answers.add(int(match.group(1)))
+    return answers.pop() if len(answers) == 1 else None
 
 
 def request(path, payload=None):
