@@ -1,8 +1,10 @@
 import argparse
+from time import perf_counter
 
 import torch
 import wandb
 from torch.utils.data import DataLoader
+from tqdm import tqdm
 from transformers import (
     AutoTokenizer,
     DataCollatorWithPadding,
@@ -19,8 +21,10 @@ def run_epoch(model, loader, optimizer=None, scheduler=None):
     model.train(training)
     total_loss = correct = count = 0
 
-    with torch.set_grad_enabled(training):
-        for batch in loader:
+    with torch.set_grad_enabled(training), tqdm(
+        loader, desc="Training" if training else "Validation"
+    ) as progress:
+        for batch in progress:
             batch = {key: value.to("cuda") for key, value in batch.items()}
             if training:
                 optimizer.zero_grad(set_to_none=True)
@@ -38,6 +42,8 @@ def run_epoch(model, loader, optimizer=None, scheduler=None):
             total_loss += output.loss.item() * labels.size(0)
             correct += (output.logits.argmax(dim=-1) == labels).sum().item()
             count += labels.size(0)
+            progress.set_postfix(loss=f"{total_loss / count:.4f}",
+                                 acc=f"{correct / count:.4f}", refresh=False)
 
     return total_loss / count, correct / count
 
@@ -76,14 +82,20 @@ def main():
         best_accuracy = -1.0
         stale_epochs = 0
 
+        training_start = perf_counter()
         for epoch in range(1, 31):
+            start = perf_counter()
             train_loss, train_acc = run_epoch(model, train, optimizer, scheduler)
             val_loss, val_acc = run_epoch(model, val)
+            elapsed = perf_counter() - start
+            remaining = (perf_counter() - training_start) / epoch * (30 - epoch)
             run.log({"epoch": epoch, "train/loss": train_loss,
                      "train/accuracy": train_acc, "val/loss": val_loss,
                      "val/accuracy": val_acc, "lr": scheduler.get_last_lr()[0]})
-            print(f"Epoch {epoch}: train loss={train_loss:.4f}, acc={train_acc:.4f}; "
-                  f"val loss={val_loss:.4f}, acc={val_acc:.4f}", flush=True)
+            print(f"Epoch {epoch}/30: train loss={train_loss:.4f}, acc={train_acc:.4f}; "
+                  f"val loss={val_loss:.4f}, acc={val_acc:.4f}; "
+                  f"time={elapsed / 60:.2f} min; "
+                  f"ETA to 30 epochs={remaining / 60:.2f} min", flush=True)
 
             if val_acc > best_accuracy:
                 best_accuracy = val_acc
@@ -96,6 +108,8 @@ def main():
                 if stale_epochs >= 7:
                     break
 
+        print(f"Total training time: {(perf_counter() - training_start) / 60:.2f} min",
+              flush=True)
         print(f"Best validation accuracy: {best_accuracy:.4f}; checkpoint: {checkpoint}")
 
 
