@@ -45,3 +45,21 @@
 - **Available options:** Dropout, weight decay, label smoothing, normalization and gradient clipping.
 - **My choice:** Keep RoBERTa's default dropout (0.1) and LayerNorm. Use weight decay of 0.01, no label smoothing, and gradient clipping with a maximum gradient norm of 1.0.
 - **Reasoning / implications:** I want to establish a baseline using the model's standard regularization settings before optimizing them. Gradient clipping limits excessively large gradients and helps stabilize training.
+
+## Training Precision
+
+- **Available options:** FP32, FP16 mixed precision, BF16 mixed precision.
+- **My choice:** BF16 mixed precision with FP32 model parameters.
+- **Reasoning / implications:** My NVIDIA A16 supports BF16. I want to reduce activation memory consumption and improve training efficiency while maintaining numerical stability without requiring gradient scaling.
+
+## Batch Size
+
+- **Available options:** 32, 64, 128, 256.
+- **My choice:** Fixed batch size of 256 for both Transformer models, without gradient accumulation or batch size optimization.
+- **Reasoning / implications:** I benchmarked all four batch sizes using the longest training sequences, BF16 mixed precision and AdamW. Batch size 256 was the largest tested size that fit into GPU memory, with a peak allocation of 13.31 GiB out of approximately 15 GiB. Following the professor's recommendation, I keep the batch size fixed during hyperparameter optimization.
+
+## Training Duration and Model Selection
+
+- **Available options:** Fixed training duration or early stopping based on validation loss or accuracy.
+- **My choice:** Maximum 30 epochs, early stopping with patience 7 based on validation accuracy, and checkpointing only the model with the highest validation accuracy. Evaluate once per epoch and use a fixed random seed of 42.
+- **Reasoning / implications:** I want to give both models sufficient time to learn while avoiding unnecessary training and overfitting. I select checkpoints based on validation accuracy because accuracy is my primary evaluation metric.
