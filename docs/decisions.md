@@ -80,3 +80,20 @@
 
 - **My choice:** Optimize prompt design and thinking effort while keeping temperature fixed at 0. Store prompts in individual text files and track experiments in W&B.
 - **Reasoning / implications:** I want to investigate the impact of prompt engineering and inference-time reasoning on model performance. Keeping temperature fixed reduces variability and improves reproducibility. Separate prompt files make experiments easier to reproduce and compare.
+
+## Final Experiment Budget and Selection
+
+- **Available options:** Complete all planned top-three retraining and additional LLM prompt/thinking trials, or reduce the remaining experiment budget.
+- **My choice:** After 15 completed random and 10 completed pretrained subset trials, retrain only the best distinct configuration for each Transformer on the full training set. Compare each with its full-data baseline by best validation accuracy. Use the reasoning prompt with thinking disabled for the LLM final test (94.9% validation accuracy);
+- **Reasoning / implications:** I prioritize finishing all three held-out test evaluations before the submission deadline. I freeze the choices before loading the test split and count invalid LLM answers as incorrect. I retain predictions and confusion matrices for error analysis. If a full-data retraining attempt fails, I use the best completed full-data candidate rather than a subset checkpoint.
+
+## LLM Runtime and Answer Parsing
+
+- **My choice:** Use Strata 0.2.30 with engine 0.1.79 and the verified Compact v3 weights, context 8192, generation limit 4096, temperature 0 and one request at a time. Retain the default hardware settings after inspecting the quick-tuning plan. Accept explicit first- or last-line answers, rejecting conflicting explicit answers and counting invalid responses as incorrect without retries.
+- **Reasoning / implications:** The tuning plan offered no additional quick optimizations without potentially changing answers or repeatability. The parser was corrected after the aborted zero-shot runs and kept fixed for all four completed prompt comparisons.
+
+## Final Error Analysis
+
+- **Available options:** Inspect arbitrary errors or sample by model correctness.
+- **My choice:** Select three examples per outcome group with seed 42; compare the three models' predictions, the reference label and the LLM explanation.
+- **Reasoning / implications:** I examine complementary strengths and errors without cherry-picking examples. The analysis is illustrative; I do not relabel the data or tune on test errors.
